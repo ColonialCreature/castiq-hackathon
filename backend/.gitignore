@@ -1,0 +1,8 @@
+venv/
+.env
+__pycache__/
+*.pyc
+*.wav
+*.mp4
+temp/
+.deepface/

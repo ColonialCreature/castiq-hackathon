@@ -1,0 +1,43 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+import uvicorn
+import os
+
+load_dotenv()
+
+from routes import actors, roles, submissions, analyze
+
+app = FastAPI(
+    title="CastIQ API",
+    description="AI-Powered Casting Platform",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(actors.router,      prefix="/actors",      tags=["Actors"])
+app.include_router(roles.router,       prefix="/roles",       tags=["Roles"])
+app.include_router(submissions.router, prefix="/submissions", tags=["Submissions"])
+app.include_router(analyze.router,     prefix="/analyze",     tags=["AI Analysis"])
+
+
+@app.get("/", tags=["Health"])
+def root():
+    return {"app": "CastIQ", "status": "running", "docs": "/docs"}
+
+
+@app.get("/health", tags=["Health"])
+def health():
+    return {"status": "ok"}
+
+
+if __name__ == "__main__":
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
