@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { addRole } from '@/lib/data';
 import { getSession } from '@/lib/auth';
+import { createRoleAPI } from '@/lib/api';
 
 export default function NewRolePage() {
   const router = useRouter();
@@ -13,8 +13,9 @@ export default function NewRolePage() {
   const [description, setDescription] = useState('');
   const [deadline, setDeadline] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const session = getSession();
 
@@ -24,19 +25,25 @@ export default function NewRolePage() {
     }
 
     setSaving(true);
+    setError('');
 
-    addRole({
-      title: title.trim(),
-      genre: genre.trim(),
-      description: description.trim(),
-      deadline,
-      createdBy: session.fullName,
-    });
+    try {
+      await createRoleAPI({
+        title: title.trim(),
+        genre: genre.trim(),
+        description: description.trim(),
+        deadline,
+        created_by_email: session.email,
+        created_by_name: session.fullName,
+      });
 
-    setTimeout(() => {
+      router.push('/cd-dashboard');
+    } catch (err) {
+      console.error('Failed to create role:', err);
+      setError('Failed to create role. Please try again.');
+    } finally {
       setSaving(false);
-      router.push('/roles');
-    }, 500);
+    }
   };
 
   return (
@@ -59,6 +66,12 @@ export default function NewRolePage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6 px-6 py-6 sm:px-8 sm:py-8">
+            {error && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
             <div>
               <label className="field-label" htmlFor="title">Role title</label>
               <input

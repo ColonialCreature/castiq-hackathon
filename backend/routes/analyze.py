@@ -15,7 +15,9 @@ supabase = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
 @router.post("/tape")
 async def analyze_tape(
     video: UploadFile = File(...),
-    actor_id: str = Form(default="unknown")
+    actor_id: str = Form(default="unknown"),
+    actor_email: str = Form(default="unknown"),
+    role_id: str = Form(default="unknown")
 ):
     temp_dir = "temp"
     os.makedirs(temp_dir, exist_ok=True)
@@ -52,15 +54,15 @@ async def analyze_tape(
              scores["emotion_score"]) / 3
         )
 
-        # Step 8 — Save submission to Supabase
+        # Step 8 — Save submission to Supabase with real role_id
         submission_id = str(uuid.uuid4())
         supabase.table("submissions").insert({
-         "id": submission_id,
-         "actor_id": str(uuid.uuid4()),
-        "role_id": None,
-        "tape_url": actor_id,
-        "status": "pending",
-        "ai_score": overall
+            "id": submission_id,
+            "actor_id": str(uuid.uuid4()),
+            "role_id": role_id if role_id != "unknown" else None,
+            "tape_url": actor_email,
+            "status": "pending",
+            "ai_score": overall
         }).execute()
 
         # Step 9 — Save AI scores to Supabase
@@ -78,6 +80,7 @@ async def analyze_tape(
         return {
             "actor_id": actor_id,
             "submission_id": submission_id,
+            "role_id": role_id,
             "pacing_score": scores["pacing_score"],
             "eye_contact_score": scores["eye_contact_score"],
             "emotion_score": scores["emotion_score"],

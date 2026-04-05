@@ -38,16 +38,15 @@ export default function ActorDashboard() {
       try { setActor(JSON.parse(storedActor)); } catch {}
     }
 
-    // Load submission history — only for this actor
-    const storedSubmission = localStorage.getItem('castiq_last_submission');
-    if (storedSubmission) {
+    // Load ALL submissions for this actor
+    const storedHistory = localStorage.getItem('castiq_submissions_history');
+    if (storedHistory) {
       try {
-        const parsed = JSON.parse(storedSubmission);
-        if (parsed.actorEmail === session.email) {
-          setSubmissions([parsed]);
-        } else {
-          setSubmissions([]);
-        }
+        const history = JSON.parse(storedHistory) as Submission[];
+        const mySubmissions = history.filter(
+          s => s.actorEmail === session.email
+        );
+        setSubmissions(mySubmissions);
       } catch {}
     }
   }, []);
@@ -57,6 +56,12 @@ export default function ActorDashboard() {
     if (status === 'rejected') return 'bg-red-50 text-red-700 border-red-200';
     return 'bg-amber-50 text-amber-700 border-amber-200';
   };
+
+  const avgScore = submissions.length > 0
+    ? Math.round(submissions.reduce((sum, s) => sum + (s.aiScore || 0), 0) / submissions.length)
+    : 0;
+
+  const shortlisted = submissions.filter(s => s.status === 'shortlisted').length;
 
   return (
     <div className="page-shell page-section">
@@ -69,6 +74,24 @@ export default function ActorDashboard() {
             Track your submissions and performance scores.
           </p>
         </div>
+
+        {/* Stats */}
+        {submissions.length > 0 && (
+          <div className="mb-8 grid grid-cols-3 gap-4">
+            <div className="section-card p-5 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Total Submissions</p>
+              <p className="text-3xl font-bold text-slate-900">{submissions.length}</p>
+            </div>
+            <div className="section-card p-5 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Avg AI Score</p>
+              <p className="text-3xl font-bold text-blue-600">{avgScore}</p>
+            </div>
+            <div className="section-card p-5 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Shortlisted</p>
+              <p className="text-3xl font-bold text-emerald-600">{shortlisted}</p>
+            </div>
+          </div>
+        )}
 
         <div className="mb-8 flex gap-4">
           <button
@@ -101,7 +124,9 @@ export default function ActorDashboard() {
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            <h2 className="text-lg font-semibold text-slate-900">My Submissions</h2>
+            <h2 className="text-lg font-semibold text-slate-900">
+              My Submissions ({submissions.length})
+            </h2>
             {submissions.map((sub, i) => (
               <div key={i} className="section-card overflow-hidden">
                 <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
@@ -109,9 +134,14 @@ export default function ActorDashboard() {
                     <h3 className="font-semibold text-slate-900">{sub.roleTitle || 'Unknown Role'}</h3>
                     <p className="text-sm text-slate-500">{sub.genre}</p>
                   </div>
-                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusColor(sub.status)}`}>
-                    {sub.status || 'Pending'}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-lg font-bold text-blue-600">
+                      Score: {sub.aiScore || 0}
+                    </span>
+                    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusColor(sub.status)}`}>
+                      {sub.status || 'Pending'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="px-6 py-5">
@@ -149,12 +179,13 @@ export default function ActorDashboard() {
                   <div className="flex items-center justify-between border-t border-slate-200 pt-4">
                     <div className="flex items-center gap-2 text-sm text-slate-500">
                       <Clock className="h-4 w-4" />
-                      <span>{sub.createdAt || 'Recently submitted'}</span>
+                      <span>
+                        {sub.createdAt
+                          ? new Date(sub.createdAt).toLocaleDateString()
+                          : 'Recently submitted'}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-slate-500">Overall score:</span>
-                      <span className="text-lg font-bold text-blue-600">{sub.aiScore || 0}</span>
-                    </div>
+                    <p className="text-sm text-slate-500">{sub.fileName}</p>
                   </div>
 
                   {sub.feedback && (

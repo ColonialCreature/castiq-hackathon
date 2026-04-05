@@ -50,10 +50,14 @@ function SubmitTapeContent() {
     setAnalyzing(true);
 
     try {
-      // Call real AI backend
-      const result = await analyzeTapeAPI(file, session.email);
+      // Pass actorEmail and roleId so backend saves correctly
+      const result = await analyzeTapeAPI(
+        file,
+        session.email,
+        session.email,
+        selectedRole.id
+      );
 
-      // Save real scores to localStorage
       const submission = {
         actorName: session.fullName,
         actorEmail: session.email,
@@ -69,9 +73,18 @@ function SubmitTapeContent() {
         emotion: result.emotion_score,
         clarity: result.clarity_score,
         feedback: result.feedback,
+        createdAt: new Date().toISOString(),
       };
 
+      // Save to submissions history array
+      const existing = localStorage.getItem('castiq_submissions_history');
+      const history = existing ? JSON.parse(existing) : [];
+      history.unshift(submission);
+      localStorage.setItem('castiq_submissions_history', JSON.stringify(history));
+
+      // Also keep last submission for results page
       localStorage.setItem('castiq_last_submission', JSON.stringify(submission));
+
       router.push(`/results?roleId=${roleId}`);
 
     } catch (error) {
