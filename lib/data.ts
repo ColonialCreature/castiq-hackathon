@@ -4,10 +4,11 @@ export type RoleItem = {
   genre: string;
   description: string;
   deadline: string;
-  createdBy: string;
-  createdAt: string;
+  created_at?: string;
+  createdBy?: string;
+  createdAt?: string;
+  location?: string;
 };
-
 export type SubmissionStatus = 'pending' | 'shortlisted' | 'rejected';
 
 export type SubmissionItem = {

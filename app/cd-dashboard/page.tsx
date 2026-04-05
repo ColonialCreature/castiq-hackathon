@@ -1,257 +1,180 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  AlertCircle,
-  CheckCircle2,
-  FileVideo,
-  Loader2,
-  Upload,
-  Video,
-} from 'lucide-react';
-import { addSubmission, getRoles } from '@/lib/data';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { TrendingUp, CheckCircle2, XCircle, Clock, Users } from 'lucide-react';
 import { getSession } from '@/lib/auth';
+import { getSubmissionsFromAPI, updateSubmissionStatusAPI } from '@/lib/api';
 
-function SubmitTapeContent() {
+type Submission = {
+  id: string;
+  actor_id: string;
+  role_id: string;
+  tape_url: string;
+  status: string;
+  ai_score: number;
+  created_at: string;
+};
+
+export default function CDDashboard() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const roleId = searchParams.get('roleId') || '1';
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const roles = getRoles();
-  const selectedRole = useMemo(() => {
-    return roles.find((role) => role.id === roleId) || roles[0];
-  }, [roleId, roles]);
-
-  const [file, setFile] = useState<File | null>(null);
-  const [analyzing, setAnalyzing] = useState(false);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!file || !selectedRole) return;
-
+  useEffect(() => {
     const session = getSession();
-    if (!session || session.role !== 'actor') {
-      router.push('/auth/actor/login');
+    if (!session || session.role !== 'director') {
+      router.push('/auth/director/login');
       return;
     }
+    loadSubmissions();
+  }, []);
 
-    const nextSubmission = addSubmission({
-      actorName: session.fullName,
-      actorEmail: session.email,
-      roleId: selectedRole.id,
-      roleTitle: selectedRole.title,
-      genre: selectedRole.genre,
-      fileName: file.name,
-      fileSize: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
-      status: 'pending',
-      aiScore: 79,
-      pacing: 78,
-      eyeContact: 82,
-      emotion: 71,
-      clarity: 85,
-      feedback:
-        'Strong clarity and eye contact. Slow down slightly during emotional transitions to let important beats land more naturally.',
-    });
-
-    localStorage.setItem('castiq_last_submission', JSON.stringify(nextSubmission));
-
-    setAnalyzing(true);
-
-    setTimeout(() => {
-      setAnalyzing(false);
-      router.push(`/results?roleId=${roleId}`);
-    }, 2500);
+  const loadSubmissions = async () => {
+    setLoading(true);
+    try {
+      const data = await getSubmissionsFromAPI();
+      setSubmissions(data || []);
+    } catch (err) {
+      console.error('Failed to load submissions:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (!selectedRole) return null;
+  const handleStatus = async (id: string, status: string) => {
+    try {
+      await updateSubmissionStatusAPI(id, status);
+      setSubmissions(prev =>
+        prev.map(s => s.id === id ? { ...s, status } : s)
+      );
+    } catch (err) {
+      console.error('Failed to update status:', err);
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    if (status === 'shortlisted') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (status === 'rejected') return 'bg-red-50 text-red-700 border-red-200';
+    return 'bg-amber-50 text-amber-700 border-amber-200';
+  };
+
+  const shortlisted = submissions.filter(s => s.status === 'shortlisted').length;
+  const pending = submissions.filter(s => s.status === 'pending').length;
+  const rejected = submissions.filter(s => s.status === 'rejected').length;
 
   return (
     <div className="page-shell page-section">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-6xl">
         <div className="mb-8">
-          <p className="eyebrow mb-2">Submission</p>
-          <h1 className="section-title">Upload audition tape</h1>
-          <p className="section-subtitle mt-2 max-w-2xl">
-            Submit your tape for structured review and performance scoring.
+          <p className="eyebrow mb-2">Casting Director</p>
+          <h1 className="section-title">Submissions Dashboard</h1>
+          <p className="section-subtitle mt-2">
+            Review and manage all actor submissions ranked by AI score.
           </p>
         </div>
 
-        <div className="grid gap-6">
-          <div className="section-card-muted p-5 sm:p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-slate-500">Selected role</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-900">
-                  {selectedRole.title}
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">{selectedRole.genre}</p>
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
-                <span className="font-medium text-slate-900">Deadline:</span>{' '}
-                {selectedRole.deadline}
-              </div>
+        {/* Stats */}
+        <div className="mb-8 grid grid-cols-3 gap-4">
+          <div className="section-card p-5 text-center">
+            <div className="flex items-center justify-center gap-2 text-slate-500 mb-1">
+              <Users className="h-4 w-4" />
+              <span className="text-xs font-medium uppercase tracking-wide">Total</span>
             </div>
+            <div className="text-3xl font-bold text-slate-900">{submissions.length}</div>
           </div>
-
-          <div className="section-card overflow-hidden">
-            <div className="border-b border-slate-200 bg-slate-50 px-6 py-5 sm:px-8">
-              <h2 className="text-lg font-semibold text-slate-900">Tape details</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Upload one video file to continue to analysis.
-              </p>
+          <div className="section-card p-5 text-center">
+            <div className="flex items-center justify-center gap-2 text-emerald-600 mb-1">
+              <CheckCircle2 className="h-4 w-4" />
+              <span className="text-xs font-medium uppercase tracking-wide">Shortlisted</span>
             </div>
+            <div className="text-3xl font-bold text-emerald-600">{shortlisted}</div>
+          </div>
+          <div className="section-card p-5 text-center">
+            <div className="flex items-center justify-center gap-2 text-amber-600 mb-1">
+              <Clock className="h-4 w-4" />
+              <span className="text-xs font-medium uppercase tracking-wide">Pending</span>
+            </div>
+            <div className="text-3xl font-bold text-amber-600">{pending}</div>
+          </div>
+        </div>
 
-            <div className="px-6 py-6 sm:px-8 sm:py-8">
-              {analyzing ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="relative mb-6">
-                    <div className="h-16 w-16 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
-                    <Video className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-blue-600" />
+        {/* Submissions Table */}
+        {loading ? (
+          <div className="section-card p-10 text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-100 border-t-blue-600 mx-auto" />
+            <p className="mt-4 text-sm text-slate-600">Loading submissions...</p>
+          </div>
+        ) : submissions.length === 0 ? (
+          <div className="section-card p-10 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">No submissions yet</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Submissions will appear here once actors upload their tapes.
+            </p>
+          </div>
+        ) : (
+          <div className="section-card overflow-hidden">
+            <div className="border-b border-slate-200 bg-slate-50 px-6 py-4">
+              <h2 className="font-semibold text-slate-900">
+                All Submissions — ranked by AI score
+              </h2>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {submissions.map((sub, index) => (
+                <div key={sub.id} className="flex items-center gap-4 px-6 py-4">
+                  {/* Rank */}
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600">
+                    {index + 1}
                   </div>
 
-                  <h3 className="text-xl font-semibold text-slate-900">
-                    Processing submission
-                  </h3>
-                  <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-                    Reviewing delivery, clarity, and performance signals. This usually
-                    takes a few seconds in demo mode.
-                  </p>
-
-                  <div className="mt-6 h-2 w-full max-w-sm overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full w-full animate-pulse rounded-full bg-blue-600" />
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-4">
-                    <div className="flex gap-3">
-                      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          Recording guidance
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-slate-700">
-                          Use a clear, front-facing shot with good lighting and minimal
-                          background noise for the best review quality.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`rounded-2xl border-2 border-dashed p-8 text-center transition-all sm:p-10 ${
-                      file
-                        ? 'border-blue-300 bg-blue-50/40'
-                        : 'border-slate-300 bg-white hover:border-slate-400 hover:bg-slate-50'
-                    }`}
-                    onClick={() => document.getElementById('file-upload')?.click()}
-                  >
-                    <input
-                      id="file-upload"
-                      type="file"
-                      accept="video/*"
-                      className="hidden"
-                      onChange={handleFileChange}
-                    />
-
-                    <div
-                      className={`mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl ${
-                        file ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {file ? (
-                        <CheckCircle2 className="h-7 w-7" />
-                      ) : (
-                        <Upload className="h-7 w-7" />
-                      )}
-                    </div>
-
-                    {file ? (
-                      <div>
-                        <p className="text-base font-semibold text-slate-900">
-                          {file.name}
-                        </p>
-                        <p className="mt-1 text-sm text-slate-600">
-                          {(file.size / (1024 * 1024)).toFixed(2)} MB
-                        </p>
-                        <button
-                          type="button"
-                          className="mt-4 text-sm font-medium text-blue-700 hover:text-blue-800"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            document.getElementById('file-upload')?.click();
-                          }}
-                        >
-                          Choose a different file
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="text-base font-semibold text-slate-900">
-                          Select a video file
-                        </p>
-                        <p className="mt-1 text-sm text-slate-600">
-                          MP4, MOV, or WEBM up to 50 MB
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
-                    <div className="flex items-start gap-3">
-                      <FileVideo className="mt-0.5 h-5 w-5 shrink-0 text-slate-600" />
-                      <div className="text-sm text-slate-600">
-                        <p className="font-medium text-slate-900">Submission checklist</p>
-                        <ul className="mt-2 space-y-1">
-                          <li>• One clearly visible speaker</li>
-                          <li>• Stable framing and audible dialogue</li>
-                          <li>• Final take only</li>
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-slate-500">
-                      Your selected role and file details will carry into the results view.
+                  {/* Actor info */}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-slate-900 truncate">
+                      {sub.tape_url || 'Actor'}
                     </p>
+                    <p className="text-sm text-slate-500">
+                      {sub.created_at ? new Date(sub.created_at).toLocaleDateString() : 'Recently'}
+                    </p>
+                  </div>
 
+                  {/* AI Score */}
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-blue-600" />
+                    <span className="text-lg font-bold text-blue-600">
+                      {sub.ai_score || 0}
+                    </span>
+                  </div>
+
+                  {/* Status */}
+                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusColor(sub.status)}`}>
+                    {sub.status || 'pending'}
+                  </span>
+
+                  {/* Actions */}
+                  <div className="flex gap-2">
                     <button
-                      type="submit"
-                      disabled={!file}
-                      className="primary-button w-full sm:w-auto"
+                      onClick={() => handleStatus(sub.id, 'shortlisted')}
+                      disabled={sub.status === 'shortlisted'}
+                      className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
                     >
-                      Start analysis
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Shortlist
+                    </button>
+                    <button
+                      onClick={() => handleStatus(sub.id, 'rejected')}
+                      disabled={sub.status === 'rejected'}
+                      className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-40"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Reject
                     </button>
                   </div>
-                </form>
-              )}
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
-  );
-}
-
-export default function SubmitTape() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-        </div>
-      }
-    >
-      <SubmitTapeContent />
-    </Suspense>
   );
 }

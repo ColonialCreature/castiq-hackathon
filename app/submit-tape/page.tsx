@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
@@ -10,21 +10,26 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
-import { addSubmission, getRoles } from '@/lib/data';
+import { RoleItem } from '@/lib/data';
 import { getSession } from '@/lib/auth';
+import { getRolesFromAPI, analyzeTapeAPI } from '@/lib/api';
 
 function SubmitTapeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const roleId = searchParams.get('roleId') || '1';
+  const roleId = searchParams.get('roleId') || '';
 
-  const roles = getRoles();
+  const [roles, setRoles] = useState<RoleItem[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+
+  useEffect(() => {
+    getRolesFromAPI().then(data => setRoles(data || []));
+  }, []);
+
   const selectedRole = useMemo(() => {
     return roles.find((role) => role.id === roleId) || roles[0];
   }, [roleId, roles]);
-
-  const [file, setFile] = useState<File | null>(null);
-  const [analyzing, setAnalyzing] = useState(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -32,7 +37,7 @@ function SubmitTapeContent() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file || !selectedRole) return;
 
@@ -42,35 +47,46 @@ function SubmitTapeContent() {
       return;
     }
 
-    const nextSubmission = addSubmission({
-      actorName: session.fullName,
-      actorEmail: session.email,
-      roleId: selectedRole.id,
-      roleTitle: selectedRole.title,
-      genre: selectedRole.genre,
-      fileName: file.name,
-      fileSize: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
-      status: 'pending',
-      aiScore: 79,
-      pacing: 78,
-      eyeContact: 82,
-      emotion: 71,
-      clarity: 85,
-      feedback:
-        'Strong clarity and eye contact. Slow down slightly during emotional transitions to let important beats land more naturally.',
-    });
-
-    localStorage.setItem('castiq_last_submission', JSON.stringify(nextSubmission));
-
     setAnalyzing(true);
 
-    setTimeout(() => {
-      setAnalyzing(false);
+    try {
+      // Call real AI backend
+      const result = await analyzeTapeAPI(file, session.email);
+
+      // Save real scores to localStorage
+      const submission = {
+        actorName: session.fullName,
+        actorEmail: session.email,
+        roleId: selectedRole.id,
+        roleTitle: selectedRole.title,
+        genre: selectedRole.genre,
+        fileName: file.name,
+        fileSize: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
+        status: 'pending',
+        aiScore: result.overall_score,
+        pacing: result.pacing_score,
+        eyeContact: result.eye_contact_score,
+        emotion: result.emotion_score,
+        clarity: result.clarity_score,
+        feedback: result.feedback,
+      };
+
+      localStorage.setItem('castiq_last_submission', JSON.stringify(submission));
       router.push(`/results?roleId=${roleId}`);
-    }, 2500);
+
+    } catch (error) {
+      console.error('AI analysis failed:', error);
+      alert('Analysis failed. Please try again.');
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
-  if (!selectedRole) return null;
+  if (!selectedRole) return (
+    <div className="flex min-h-screen items-center justify-center">
+      <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+    </div>
+  );
 
   return (
     <div className="page-shell page-section">
@@ -116,15 +132,13 @@ function SubmitTapeContent() {
                     <div className="h-16 w-16 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
                     <Video className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-blue-600" />
                   </div>
-
                   <h3 className="text-xl font-semibold text-slate-900">
-                    Processing submission
+                    AI is analyzing your tape
                   </h3>
                   <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-                    Reviewing delivery, clarity, and performance signals. This usually
-                    takes a few seconds in demo mode.
+                    Running speech analysis, eye contact tracking, and emotion detection.
+                    This takes 20-30 seconds.
                   </p>
-
                   <div className="mt-6 h-2 w-full max-w-sm overflow-hidden rounded-full bg-slate-100">
                     <div className="h-full w-full animate-pulse rounded-full bg-blue-600" />
                   </div>
@@ -223,7 +237,6 @@ function SubmitTapeContent() {
                     <p className="text-sm text-slate-500">
                       Your selected role and file details will carry into the results view.
                     </p>
-
                     <button
                       type="submit"
                       disabled={!file}

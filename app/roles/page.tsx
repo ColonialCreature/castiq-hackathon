@@ -3,16 +3,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Calendar, Tag, ArrowRight, Search } from 'lucide-react';
-import { getRoles, RoleItem } from '@/lib/data';
+import { RoleItem } from '@/lib/data';
+import { getRolesFromAPI } from '@/lib/api';
+
 
 export default function BrowseRoles() {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [roles, setRoles] = useState<RoleItem[]>([]);
 
-  useEffect(() => {
-    setRoles(getRoles());
-  }, []);
+useEffect(() => {
+  console.log('Fetching roles from API...')
+  getRolesFromAPI()
+    .then(data => {
+      console.log('Roles received:', data)
+      setRoles(data || [])
+    })
+    .catch((err) => {
+      console.log('Error:', err)
+      setRoles([])
+    })
+}, []);
 
   const filteredRoles = useMemo(() => {
     const query = search.trim().toLowerCase();

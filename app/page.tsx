@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Film, User, ShieldCheck } from 'lucide-react';
+import { getRolesFromAPI } from '@/lib/api';
 
 export default function Home() {
   return (
